@@ -1,0 +1,80 @@
+services:
+    db:
+        image: postgres:15-alpine
+        container_name: uptime_db
+        platform: linux/amd64
+        restart: always
+        environment:
+            POSTGRES_DB: ${DB_DATABASE}
+            POSTGRES_USER: ${DB_USERNAME}
+            POSTGRES_PASSWORD: ${DB_PASSWORD}
+        ports:
+            - "5432:5432"
+
+    rabbitmq:
+        image: rabbitmq:3-management-alpine
+        container_name: uptime_queue
+        platform: linux/amd64
+        restart: always
+        ports:
+            - "5672:5672"
+            - "15672:15672"
+        environment:
+            RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+            RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+
+    bot:
+        build: .
+        container_name: uptime_bot_process
+        restart: always
+        volumes:
+            - .:/var/www/html
+        command: php src/bot.php
+        environment:
+            TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
+            DB_HOST: ${DB_HOST}
+            DB_NAME: ${DB_DATABASE}
+            DB_USER: ${DB_USERNAME}
+            DB_PASS: ${DB_PASSWORD}
+            RABBITMQ_HOST: ${RABBITMQ_HOST}
+            QUEUE_NAME: ${QUEUE_NAME}
+        depends_on:
+            - db
+            - rabbitmq
+
+    worker:
+        build: .
+        container_name: uptime_worker_process
+        restart: always
+        volumes:
+            - .:/var/www/html
+        command: php src/worker.php
+        environment:
+            TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
+            DB_HOST: ${DB_HOST}
+            DB_NAME: ${DB_DATABASE}
+            DB_USER: ${DB_USERNAME}
+            DB_PASS: ${DB_PASSWORD}
+            QUEUE_NAME: ${QUEUE_NAME}
+            RABBITMQ_HOST: ${RABBITMQ_HOST}
+        depends_on:
+            - db
+            - rabbitmq
+
+    scheduler:
+        build: .
+        container_name: uptime_scheduler_process
+        restart: always
+        volumes:
+            - .:/var/www/html
+        command: /bin/sh -c "while true; do php src/scheduler.php; sleep 120; done"
+        environment:
+            DB_HOST: ${DB_HOST}
+            DB_NAME: ${DB_DATABASE}
+            DB_USER: ${DB_USERNAME}
+            DB_PASS: ${DB_PASSWORD}
+            QUEUE_NAME: ${QUEUE_NAME}
+            RABBITMQ_HOST: ${RABBITMQ_HOST}
+        depends_on:
+            - db
+            - rabbitmq
